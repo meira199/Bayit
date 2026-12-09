@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#174e40">
+  <meta name="description" content="בַּיִת — מקום אחד לשותפים, לחשבונות ולחלוקה הוגנת לפי ימי מגורים.">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>בַּיִת · ניהול דירה משותפת</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;450;500;550;600;650;700;750;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">דילוג לתוכן</a>
+  <aside class="sidebar" aria-label="ניווט ראשי">
+    <a class="brand" href="#dashboard" aria-label="בית — סקירה כללית">
+      <span class="brand-symbol"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M7 17 18 7l11 10v12H7V17Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 29V18h8v11M25 8v6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></span>
+      <span class="brand-name">בַּיִת<span>לגור יחד, בראש שקט.</span></span>
+    </a>
+    <div class="household"><span class="household-icon" data-icon="home"></span><span>הדירה שלנו<small>המרחב המשותף שלכם</small></span></div>
+    <div class="nav-caption">ניהול הדירה</div>
+    <nav id="navigation">
+      <a href="#dashboard" data-page="dashboard"><span data-icon="grid"></span><span>סקירה כללית</span></a>
+      <a href="#roommates" data-page="roommates"><span data-icon="users"></span><span>השותפים</span><span class="nav-count" id="roommate-count">0</span></a>
+      <a href="#bills" data-page="bills"><span data-icon="receipt"></span><span>החשבונות</span></a>
+      <a href="#breakdown" data-page="breakdown"><span data-icon="pie"></span><span>חלוקת תשלומים</span></a>
+      <a href="#history" data-page="history"><span data-icon="history"></span><span>היסטוריה</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="fair-note"><span class="fair-icon" data-icon="sprout"></span><strong>בית משותף. חלוקה הוגנת.</strong><p>כל אחד משלם לפי הימים<br>שבהם גר בדירה.</p><button class="text-button" data-action="explain">איך זה עובד?</button></div>
+      <div class="sidebar-foot"><span class="tiny-brand">ב</span><span>קצת פחות חשבונות.<br><strong>קצת יותר בית.</strong></span><span class="version">v1.0</span></div>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><div class="breadcrumb">הדירה שלנו<span>/</span><strong id="breadcrumb-page">סקירה כללית</strong></div><div class="topbar-end"><span id="demo-label" class="demo-label" hidden>סביבת הדגמה</span><span class="top-date" id="top-date"></span><span class="workspace-avatar" aria-hidden="true" data-icon="home"></span></div></header>
+    <main id="main" tabindex="-1"><div class="loading-state"><span class="spinner"></span><h1>עושים סדר בבית…</h1></div></main>
+    <footer class="page-footer"><span>בַּיִת · ניהול דירה משותפת, בפשטות.</span><button class="text-button" data-action="explain">הוגנות, עד האגורה האחרונה <span data-icon="shield"></span></button></footer>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <noscript>יש להפעיל JavaScript כדי לנהל את הדירה.</noscript>
+</body>
+</html>

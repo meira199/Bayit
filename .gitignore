@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+instance/
+*.pyc
+.env
+.qa-browser/
+node_modules/
+.qa/
