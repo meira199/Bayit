@@ -110,6 +110,18 @@ bayit/
 └── tests/                     # Calculation and functional integration tests
 ```
 
+## Deploy the account version
+
+The Render entry point is `hosted.py`. It uses Supabase Auth and persistent
+PostgreSQL with account-scoped transactions, RLS, and a restricted database role.
+The [Hebrew deployment guide](docs/DEPLOY-HE.md) covers upgrading the existing
+Render service, Supabase settings, email confirmation and reset, database
+migrations, environment variables, and importing an optional SQLite backup.
+
+`run.py` and `portfolio.py` are local SQLite entry points for the original
+single-apartment workflow and the read-only demo. The hosted entry point requires
+Supabase configuration and uses PostgreSQL for every account operation.
+
 ## Running beyond the development server
 
 For a persistent single-apartment deployment, set a strong stable `SECRET_KEY`
@@ -119,12 +131,15 @@ environment variable, then use the included Waitress dependency from this direct
 .venv\Scripts\waitress-serve --listen=127.0.0.1:5050 --call bayit:create_app
 ```
 
-This release is a **single-apartment portfolio app**, without login or separate
-household accounts. Keep access local or place it behind an authenticated HTTPS
-reverse proxy before giving remote users access. On HTTPS configure
-`SESSION_COOKIE_SECURE=True` through `create_app` configuration. The app records
-payments made elsewhere; it does not transfer money. A public multi-household
-service would require authentication, authorization and household isolation.
+That command runs the local, single-apartment app. For HTTPS with individual
+accounts, use the configured `hosted:app` entry point described above. The app
+records payments made elsewhere.
+
+To run the PostgreSQL integration tests with an installed PostgreSQL 15+ binary
+directory, set `BAYIT_TEST_PG_BIN` to that directory and rerun the unit-test command.
+The test suite creates, restarts, and removes its own local cluster. Authentication
+responses in the tests are simulated, while RLS, the migrations, and import are
+tested against PostgreSQL.
 
 Google Fonts supplies Heebo when available; a system font fallback keeps the app
 usable offline. All icons, charts, scripts and other styling are served locally.

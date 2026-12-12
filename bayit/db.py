@@ -31,6 +31,10 @@ CREATE INDEX IF NOT EXISTS stays_roommate ON stays(roommate_id);
 
 
 def get_db():
+    if current_app.config["ACCOUNT_MODE"]:
+        if "db" not in g:
+            raise RuntimeError("Account data requires an authenticated request transaction.")
+        return g.db
     if "db" not in g:
         g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=15)
         g.db.row_factory = sqlite3.Row
@@ -39,6 +43,8 @@ def get_db():
 
 
 def init_db(app):
+    if app.config["ACCOUNT_MODE"]:
+        return
     Path(app.config["DATABASE"]).parent.mkdir(parents=True, exist_ok=True)
     app.teardown_appcontext(close_db)
     with app.app_context():
@@ -54,9 +60,10 @@ def close_db(error=None):
 def roommates_data():
     db = get_db()
     result = []
-    for row in db.execute("SELECT * FROM roommates ORDER BY id"):
+    for row in db.execute("SELECT id, name, color, created_at FROM roommates ORDER BY id"):
         roommate = dict(row)
-        roommate["stays"] = [dict(s) for s in db.execute(
-            "SELECT start, finish FROM stays WHERE roommate_id=? ORDER BY start", (row["id"],))]
+        stays = db.execute("SELECT start, finish FROM stays WHERE roommate_id=? ORDER BY start", (row["id"],))
+        roommate["stays"] = [{"start": str(stay["start"]),
+                              "finish": str(stay["finish"]) if stay["finish"] else None} for stay in stays]
         result.append(roommate)
     return result

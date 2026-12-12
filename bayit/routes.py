@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from flask import Blueprint, abort, jsonify, request
+from .auth import account_api
 from .calculator import NoOccupants, calculate_bill
 from .db import get_db, roommates_data
 
@@ -89,8 +90,8 @@ def is_locked(bill_id):
 
 
 def calculate(row):
-    return calculate_bill(row["amount_cents"], date.fromisoformat(row["start"]),
-                          date.fromisoformat(row["finish"]), roommates_data())
+    return calculate_bill(row["amount_cents"], date.fromisoformat(str(row["start"])),
+                          date.fromisoformat(str(row["finish"])), roommates_data())
 
 
 def save_allocations(bill_id, result):
@@ -112,12 +113,16 @@ def refresh_open_bills():
 
 
 @api.get("/state")
+@account_api
 def state():
     db = get_db()
     bills = []
-    for row in db.execute("SELECT * FROM bills ORDER BY finish DESC, id DESC"):
+    for row in db.execute("SELECT id, type, amount_cents, start, finish, note, created_at FROM bills ORDER BY finish DESC, id DESC"):
         bill = dict(row)
-        bill["allocations"] = [dict(a) for a in db.execute("SELECT * FROM allocations WHERE bill_id=? ORDER BY id", (row["id"],))]
+        bill["allocations"] = [dict(a) for a in db.execute(
+            "SELECT id, bill_id, roommate_id, name, color, days, amount_cents, paid_at FROM allocations WHERE bill_id=? ORDER BY id",
+            (row["id"],),
+        )]
         bill["paid_cents"] = sum(a["amount_cents"] for a in bill["allocations"] if a["paid_at"])
         bill["person_days"] = sum(a["days"] for a in bill["allocations"])
         bill["locked"] = any(a["paid_at"] for a in bill["allocations"])
@@ -131,12 +136,13 @@ def state():
 
 @api.post("/roommates")
 @api.put("/roommates/<int:roommate_id>")
+@account_api
 def save_roommate(roommate_id=None):
     name, color, periods = validate_roommate(body())
     db = get_db()
     with db:
         if roommate_id is None:
-            roommate_id = db.execute("INSERT INTO roommates(name,color) VALUES(?,?)", (name, color)).lastrowid
+            roommate_id = db.execute("INSERT INTO roommates(name,color) VALUES(?,?) RETURNING id", (name, color)).fetchone()["id"]
         else:
             require_row("roommates", roommate_id)
             db.execute("UPDATE roommates SET name=?, color=? WHERE id=?", (name, color, roommate_id))
@@ -149,6 +155,7 @@ def save_roommate(roommate_id=None):
 
 
 @api.delete("/roommates/<int:roommate_id>")
+@account_api
 def delete_roommate(roommate_id):
     require_row("roommates", roommate_id)
     db = get_db()
@@ -160,6 +167,7 @@ def delete_roommate(roommate_id):
 
 @api.post("/bills")
 @api.put("/bills/<int:bill_id>")
+@account_api
 def save_bill(bill_id=None):
     values = validate_bill(body())
     if bill_id is not None:
@@ -169,7 +177,7 @@ def save_bill(bill_id=None):
     db = get_db()
     with db:
         if bill_id is None:
-            bill_id = db.execute("INSERT INTO bills(type,amount_cents,start,finish,note) VALUES(?,?,?,?,?)", values).lastrowid
+            bill_id = db.execute("INSERT INTO bills(type,amount_cents,start,finish,note) VALUES(?,?,?,?,?) RETURNING id", values).fetchone()["id"]
         else:
             db.execute("UPDATE bills SET type=?, amount_cents=?, start=?, finish=?, note=? WHERE id=?", (*values, bill_id))
         save_allocations(bill_id, calculate(require_row("bills", bill_id)))
@@ -177,6 +185,7 @@ def save_bill(bill_id=None):
 
 
 @api.delete("/bills/<int:bill_id>")
+@account_api
 def delete_bill(bill_id):
     require_row("bills", bill_id)
     if is_locked(bill_id):
@@ -188,6 +197,7 @@ def delete_bill(bill_id):
 
 
 @api.patch("/allocations/<int:allocation_id>")
+@account_api
 def update_payment(allocation_id):
     data = body()
     if type(data.get("paid")) is not bool:
@@ -207,6 +217,7 @@ def update_payment(allocation_id):
 
 
 @api.post("/demo")
+@account_api
 def demo():
     seed_demo()
     return jsonify(ok=True)
@@ -225,8 +236,10 @@ def seed_demo():
         year, month = year - 1, 12
     anchor = date(year, month, 1)
     with db:
+        residents = []
         for i, name in enumerate(["נועה לוי", "איתי כהן", "מאיה רוזן", "דניאל ישראלי"]):
-            rid = db.execute("INSERT INTO roommates(name,color) VALUES(?,?)", (name, COLORS[i])).lastrowid
+            rid = db.execute("INSERT INTO roommates(name,color) VALUES(?,?) RETURNING id", (name, COLORS[i])).fetchone()["id"]
+            residents.append(rid)
             db.execute("INSERT INTO stays(roommate_id,start,finish) VALUES(?,?,NULL)",
                        (rid, anchor.replace(day=12 if i == 3 else 1).isoformat()))
         for offset in range(5, -1, -1):
@@ -240,14 +253,14 @@ def seed_demo():
                 db.execute("UPDATE stays SET start=? WHERE start>?", (start.isoformat(), start.isoformat()))
             for kind, amount in [("electricity", 86400 if offset == 0 else [74200, 91000, 82600, 78800, 93500][offset-1]),
                                  ("water", 24800 if offset == 0 else [22000, 26400, 23800, 25600, 23100][offset-1])]:
-                bid = db.execute("INSERT INTO bills(type,amount_cents,start,finish,note) VALUES(?,?,?,?,?)",
-                                 (kind, amount, start.isoformat(), finish.isoformat(), "נתוני דוגמה להמחשה")).lastrowid
+                bid = db.execute("INSERT INTO bills(type,amount_cents,start,finish,note) VALUES(?,?,?,?,?) RETURNING id",
+                                 (kind, amount, start.isoformat(), finish.isoformat(), "נתוני דוגמה להמחשה")).fetchone()["id"]
                 save_allocations(bid, calculate(require_row("bills", bid)))
                 if offset:
                     db.execute("UPDATE allocations SET paid_at=? WHERE bill_id=?", (finish.isoformat()+"T12:00:00+00:00", bid))
         # Latest month includes a partial stay; refresh only the two open bills.
-        db.execute("UPDATE stays SET start=? WHERE roommate_id=(SELECT MAX(id) FROM roommates)", (anchor.replace(day=12).isoformat(),))
+        db.execute("UPDATE stays SET start=? WHERE roommate_id=?", (anchor.replace(day=12).isoformat(), residents[-1]))
         refresh_open_bills()
-        latest = db.execute("SELECT MAX(id) FROM bills").fetchone()[0]
-        db.execute("UPDATE allocations SET paid_at=? WHERE bill_id=? AND roommate_id IN (1,2)", (today.isoformat()+"T10:00:00+00:00", latest))
+        db.execute("UPDATE allocations SET paid_at=? WHERE bill_id=? AND roommate_id IN (?,?)",
+                   (today.isoformat()+"T10:00:00+00:00", bid, *residents[:2]))
         db.execute("INSERT INTO meta(key,value) VALUES('demo','1')")

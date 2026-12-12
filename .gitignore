@@ -3,6 +3,16 @@ __pycache__/
 instance/
 *.pyc
 .env
+.env.*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.dump
+*.pem
+*.crt
 .qa-browser/
 node_modules/
 .qa/

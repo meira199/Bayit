@@ -127,6 +127,29 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.request('POST','/demo',{}).status_code,400)
         self.assertFalse(self.state()['demo'])
 
+    def test_public_demo_shows_examples_and_rejects_writes_with_valid_token(self):
+        demo_app = create_app({
+            "DATABASE": str(Path(self.temp.name) / "portfolio.sqlite3"),
+            "DEMO": True,
+            "PUBLIC_DEMO": True,
+            "SESSION_COOKIE_SECURE": True,
+        })
+        client = demo_app.test_client()
+        origin = "https://localhost"
+        page = client.get("/", base_url=origin)
+        self.assertIn("data-public-demo", page.text)
+        self.assertIn("; Secure", page.headers["Set-Cookie"])
+        with client.session_transaction(base_url=origin) as session:
+            headers = {"X-CSRF-Token": session["csrf_token"]}
+        state = client.get("/api/state", base_url=origin).json
+        self.assertEqual(len(state["bills"]), 12)
+        response = client.post("/api/roommates", base_url=origin, headers=headers, json={
+            "name": "Write check", "stays": [{"start": "2026-01-01", "finish": None}],
+        })
+        self.assertEqual(response.status_code, 403)
+        self.assertIn("לצפייה בלבד", response.json["error"])
+        self.assertEqual(client.get("/api/state", base_url=origin).json, state)
+
 
 if __name__=='__main__':
     unittest.main()

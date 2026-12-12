@@ -40,6 +40,7 @@ const badge = bill => `<span class="badge ${bill.status}">${bill.status==='paid'
 const sum = (items,key) => items.reduce((n,item)=>n+item[key],0);
 const main = document.querySelector('#main');
 const modal = document.querySelector('#modal');
+const publicDemo = document.body.hasAttribute('data-public-demo');
 let state = {roommates:[],bills:[],today:new Date().toISOString().slice(0,10),demo:false};
 let selectedMonth = '';
 let billKind = 'all';
@@ -51,6 +52,10 @@ const titles = {dashboard:'סקירה כללית',roommates:'השותפים',bil
 
 async function api(path, method='GET', data) {
   const response = await fetch(`/api${path}`,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},body:data===undefined?undefined:JSON.stringify(data)});
+  if (response.status === 401 && document.body.dataset.loginUrl) {
+    window.location.replace(document.body.dataset.loginUrl);
+    throw new Error('החיבור פג. יש להתחבר מחדש.');
+  }
   const result = await response.json().catch(()=>({error:'לא התקבלה תשובה תקינה מהשרת.'}));
   if (!response.ok) throw new Error(result.error || 'לא ניתן לבצע את הפעולה.');
   return result;
@@ -151,9 +156,20 @@ function breakdownPage(id) {
     <div class="breakdown-grid"><section class="panel"><div class="bill-overview">${typeIcon(b.type)}<div><h2>חשבון ${typeName(b.type)}</h2><p>${range(b)}</p></div><strong class="bill-overview-amount">${money(b.amount_cents,true)}</strong></div>
     <div class="mini-metrics"><div><small>ימים בתקופת החשבון</small><strong>${Math.round((dateObj(b.finish)-dateObj(b.start))/86400000)+1} ימים</strong></div><div><small>ימי מגורים מצטברים</small><strong>${b.person_days} ימים</strong></div><div><small>עלות ליום מגורים (בקירוב)</small><strong>${money(Math.round(b.amount_cents/b.person_days))}</strong></div></div>
     ${b.locked?`<div class="locked-note">${icon('lock')} החלוקה נשמרה עם רישום התשלום הראשון. שינויים בשותפים לא משנים תשלומים שנרשמו.</div>`:''}
-    ${b.allocations.map(a=>`<article class="allocation-row"><div class="allocation-top">${person(a)}${money(a.amount_cents)}</div><div class="allocation-details"><span>${a.days} ימי מגורים · ${(a.days/b.person_days*100).toFixed(1)}%</span><div class="progress-track"><div class="progress-fill" style="width:${a.days/b.person_days*100}%;background:${colors[a.color]}"></div></div><button class="payment-button ${a.paid_at?'is-paid':''}" data-action="payment" data-id="${a.id}" data-paid="${Boolean(a.paid_at)}" aria-pressed="${Boolean(a.paid_at)}" aria-label="${a.paid_at?'ביטול תשלום של':'סימון תשלום עבור'} ${esc(a.name)}">${icon(a.paid_at?'circleCheck':'clock')}${a.paid_at?'שולם · '+shortDate(a.paid_at):'סימון כשולם'}</button></div></article>`).join('')}
+    ${b.allocations.map(a=>`<article class="allocation-row"><div class="allocation-top">${person(a)}${money(a.amount_cents)}</div><div class="allocation-details"><span>${a.days} ימי מגורים · ${(a.days/b.person_days*100).toFixed(1)}%</span><div class="progress-track"><div class="progress-fill" style="width:${a.days/b.person_days*100}%;background:${colors[a.color]}"></div></div>${paymentControl(a)}</div></article>`).join('')}
     ${b.note?`<div class="table-footer">${icon('info')}${esc(b.note)}</div>`:''}<div class="table-footer">${icon('shield')}סך החלוקה: ${money(sum(b.allocations,'amount_cents'))} · תואם בדיוק לסכום החשבון.</div></section>
     <aside class="breakdown-aside"><section class="panel donut-card"><div class="donut" style="background:conic-gradient(${stops})" role="img" aria-label="חלוקת החשבון: ${esc(b.allocations.map(a=>`${a.name}: ${(a.amount_cents/b.amount_cents*100).toFixed(1)} אחוזים`).join(', '))}"><div class="donut-inner"><span>סך הכול לחלוקה</span><strong>${money(b.amount_cents,true)}</strong><span>${b.allocations.length} שותפים</span></div></div><div class="donut-legend">${b.allocations.map(a=>`<div><span class="legend-item"><span class="swatch" style="background:${colors[a.color]}"></span>${esc(a.name)}</span><span>${(a.days/b.person_days*100).toFixed(1)}%</span></div>`).join('')}</div></section><section class="panel explanation"><h3>הוגן, גם כשלא כולם היו.</h3><p>כל יום מגורים נחשב. סופרים את הימים של כל שותף בתקופת החשבון, ומחלקים ביחס לסך ימי המגורים של כולם.</p><div class="formula">ימי המגורים שלך ÷ סך ימי המגורים<br>× סכום החשבון = החלק שלך</div><p>הסכומים מעוגלים לאגורות, והפרש העיגול מחולק כך שהסכום הכולל נשאר מדויק.</p></section></aside></div>`}`;
+}
+function paymentControl(allocation) {
+  const paid = Boolean(allocation.paid_at);
+  const label = paid ? `שולם · ${shortDate(allocation.paid_at)}` : 'סימון כשולם';
+  const glyph = icon(paid ? 'circleCheck' : 'clock');
+  if (publicDemo) {
+    if (paid) return `<span class="payment-button is-paid">${glyph}${label}</span>`;
+    return '<span class="badge unpaid">ממתין לתשלום</span>';
+  }
+  const action = paid ? 'ביטול תשלום של' : 'סימון תשלום עבור';
+  return `<button class="payment-button ${paid ? 'is-paid' : ''}" data-action="payment" data-id="${allocation.id}" data-paid="${paid}" aria-pressed="${paid}" aria-label="${action} ${esc(allocation.name)}">${glyph}${label}</button>`;
 }
 function historyBills() {
   return state.bills.filter(b=>(historyFilters.type==='all'||b.type===historyFilters.type)&&(historyFilters.status==='all'||b.status===historyFilters.status)&&(!historyFilters.from||b.finish>=historyFilters.from)&&(!historyFilters.to||b.start<=historyFilters.to));

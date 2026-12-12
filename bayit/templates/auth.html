@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#174e40">
+  {% set titles = {'login':'כניסה לבית', 'register':'פתיחת חשבון', 'verify':'אימות דוא״ל',
+                    'forgot':'שכחת סיסמה?', 'reset':'בחירת סיסמה חדשה', 'account':'החשבון שלי'} %}
+  <title>{{ titles[mode] }} · בַּיִת</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='auth.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-shell" aria-labelledby="auth-title">
+    <aside class="auth-brand-panel">
+      <div class="auth-brand"><img src="{{ url_for('static', filename='favicon.svg') }}" width="44" height="44" alt=""><span>בַּיִת</span></div>
+      <p class="auth-brand-copy">גרים ביחד.<br>מתחשבנים בקלות.</p>
+      <p class="auth-brand-caption">השותפים, החשבונות וחלוקת התשלומים במקום אחד.</p>
+    </aside>
+    <section class="auth-panel">
+      <div class="auth-mobile-brand"><img src="{{ url_for('static', filename='favicon.svg') }}" width="36" height="36" alt=""><span>בַּיִת</span></div>
+      <h1 id="auth-title">{{ titles[mode] }}</h1>
+      {% set descriptions = {'login':'כדי להמשיך לניהול הדירה, התחברו לחשבון שלכם.',
+          'register':'פתחו חשבון כדי לנהל את השותפים והחשבונות שלכם.',
+          'verify':'הזינו את הקוד שנשלח לכתובת הדוא״ל אחרי ההרשמה.',
+          'forgot':'נשלח קוד לאיפוס סיסמה לכתובת הרשומה בחשבון.',
+          'reset':'הזינו את הקוד מהדוא״ל ובחרו סיסמה חדשה.',
+          'account':'כאן אפשר לראות את פרטי החשבון ולנהל את ההתחברות.'} %}
+      <p class="auth-intro">{{ descriptions[mode] }}</p>
+      {% for message in get_flashed_messages() %}
+        <p class="auth-feedback" role="status">{{ message }}</p>
+      {% endfor %}
+      {% if error %}<p class="auth-feedback auth-error" role="alert">{{ error }}</p>{% endif %}
+      {% if mode == 'account' %}
+        <dl class="account-details"><dt>כתובת דוא״ל</dt><dd><bdi>{{ email }}</bdi></dd></dl>
+        <form class="auth-form" action="{{ url_for('auth.logout') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <a class="button primary" href="{{ url_for('index') }}">חזרה לדירה</a>
+          <button class="button secondary" type="submit">התנתקות</button>
+        </form>
+        <div class="auth-links"><a href="{{ url_for('auth.forgot_password') }}">איפוס סיסמה</a></div>
+      {% else %}
+        {% set actions = {'login':'auth.login','register':'auth.register','verify':'auth.verify_email',
+                         'forgot':'auth.forgot_password','reset':'auth.reset_password'} %}
+        {% set buttons = {'login':'כניסה לחשבון','register':'הרשמה','verify':'אימות והתחברות',
+                         'forgot':'שליחת קוד','reset':'שמירת הסיסמה החדשה'} %}
+        <form class="auth-form" action="{{ url_for(actions[mode]) }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label for="auth-email">כתובת דוא״ל</label>
+          <input id="auth-email" class="field-control" type="email" name="email" value="{{ email }}" dir="ltr" maxlength="254" autocomplete="username" required>
+          {% if mode in ('verify', 'reset') %}
+            <label for="auth-code">קוד מהדוא״ל</label>
+            <input id="auth-code" class="field-control auth-code" type="text" name="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" required>
+          {% endif %}
+          {% if mode in ('login', 'register', 'reset') %}
+            <label for="auth-password">{{ 'סיסמה חדשה' if mode == 'reset' else 'סיסמה' }}</label>
+            <input id="auth-password" class="field-control" type="password" name="password" dir="ltr" autocomplete="{{ 'current-password' if mode == 'login' else 'new-password' }}" maxlength="72" {% if mode != 'login' %}minlength="8"{% endif %} required>
+            {% if mode == 'register' %}<small>לפחות 8 תווים.</small>{% endif %}
+          {% endif %}
+          {% if mode == 'reset' %}
+            <label for="auth-confirm-password">אימות סיסמה חדשה</label>
+            <input id="auth-confirm-password" class="field-control" type="password" name="confirm_password" dir="ltr" autocomplete="new-password" minlength="8" maxlength="72" required>
+          {% endif %}
+          <button type="submit" class="button primary">{{ buttons[mode] }}</button>
+        </form>
+        <div class="auth-links">
+          {% if mode == 'login' %}
+            <a href="{{ url_for('auth.register') }}">פתיחת חשבון</a>
+            <a href="{{ url_for('auth.forgot_password') }}">שכחת סיסמה?</a>
+          {% else %}
+            <a href="{{ url_for('auth.login') }}">חזרה לכניסה</a>
+            {% if mode == 'register' %}<a href="{{ url_for('auth.verify_email') }}">כבר קיבלת קוד אימות?</a>{% endif %}
+            {% if mode == 'reset' %}<a href="{{ url_for('auth.forgot_password') }}">בקשת קוד חדש</a>{% endif %}
+          {% endif %}
+        </div>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
